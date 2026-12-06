@@ -100,6 +100,18 @@
         dest: /etc/systemd/system/steamspy-enrich.timer
       notify: reload systemd
 
+    - name: Deploy steam-reviews-enrich service
+      template:
+        src: ../templates/sync/steam-reviews-enrich.service.j2
+        dest: /etc/systemd/system/steam-reviews-enrich.service
+      notify: reload systemd
+
+    - name: Deploy steam-reviews-enrich timer
+      template:
+        src: ../templates/sync/steam-reviews-enrich.timer.j2
+        dest: /etc/systemd/system/steam-reviews-enrich.timer
+      notify: reload systemd
+
     # --- Scheduled maintenance trigger ---
     # .github/workflows/maintenance.yml runs HappyView's weekly maintenance
     # jobs over one SSH connection with its own key. The key is pinned to the
@@ -155,6 +167,13 @@
     - name: Enable and start steamspy-enrich timer
       systemd:
         name: steamspy-enrich.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Enable and start steam-reviews-enrich timer
+      systemd:
+        name: steam-reviews-enrich.timer
         enabled: true
         state: started
         daemon_reload: true

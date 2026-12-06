@@ -1,0 +1,11 @@
+[Unit]
+Description=Steam review summaries and Metacritic scores for the AppView (HAP-674)
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/igdb-scrape
+ExecStart=/opt/igdb-scrape/node_modules/.bin/tsx src/steam-reviews-enrich.ts
+EnvironmentFile=/opt/igdb-scrape/.env
+StandardOutput=append:/var/log/igdb-scrape/steam-reviews-enrich.log
+StandardError=append:/var/log/igdb-scrape/steam-reviews-enrich.log

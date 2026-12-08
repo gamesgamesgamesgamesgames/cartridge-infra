@@ -19,6 +19,22 @@ while [ "$deleted" -lt "$total" ]; do
 done
 
 sqlite3 "$DB" "PRAGMA wal_checkpoint(TRUNCATE);" > /dev/null
+
+# DELETE leaves freed pages inside the file, so it never shrinks. A full
+# VACUUM needs an exclusive lock, which the live PDS would trip over, so
+# return free pages with incremental_vacuum instead. That needs
+# auto_vacuum=INCREMENTAL (2), which can only be switched on with a one-off
+# full VACUUM while the PDS is stopped:
+#   docker compose -f {{ pds_data_dir }}/compose.yaml stop pds
+#   sqlite3 "$DB" "PRAGMA auto_vacuum=INCREMENTAL; VACUUM;"
+#   docker compose -f {{ pds_data_dir }}/compose.yaml start pds
+auto_vacuum=$(sqlite3 "$DB" "PRAGMA auto_vacuum;")
+if [ "$auto_vacuum" = "2" ]; then
+  sqlite3 "$DB" "PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE);" > /dev/null
+else
+  echo "auto_vacuum=$auto_vacuum, skipping incremental_vacuum (see comment above)"
+fi
+
 after=$(stat -c %s "$DB")
 echo "sequencer size after: $(numfmt --to=iec "$after")"
 echo "done"

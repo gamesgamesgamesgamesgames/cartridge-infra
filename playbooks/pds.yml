@@ -246,6 +246,39 @@
         state: started
         daemon_reload: yes
 
+    - name: Cap Docker json-file logs
+      # Applies only after a dockerd restart, and only to containers created
+      # after that. No handler on purpose: restarting dockerd restarts every
+      # container on the host. Pick it up in a maintenance window with
+      # `systemctl restart docker`, then `docker compose up -d --force-recreate`
+      # for the pds and observability compose files.
+      copy:
+        content: |
+          {
+            "log-driver": "json-file",
+            "log-opts": {
+              "max-size": "{{ docker_log_max_size | default('50m') }}",
+              "max-file": "{{ docker_log_max_file | default('3') }}"
+            }
+          }
+        dest: /etc/docker/daemon.json
+        mode: "0644"
+
+    - name: Create journald drop-in directory
+      file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        mode: "0755"
+
+    - name: Cap journald disk usage
+      copy:
+        content: |
+          [Journal]
+          SystemMaxUse={{ journald_system_max_use | default('500M') }}
+        dest: /etc/systemd/journald.conf.d/10-size.conf
+        mode: "0644"
+      notify: restart journald
+
     - name: Deploy logrotate config for pds-stats
       copy:
         content: |
@@ -305,6 +338,11 @@
         state: started
 
   handlers:
+    - name: restart journald
+      systemd:
+        name: systemd-journald
+        state: restarted
+
     - name: restart pds
       systemd:
         name: pds

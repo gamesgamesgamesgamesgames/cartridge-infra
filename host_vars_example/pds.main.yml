@@ -37,4 +37,4 @@ node_exporter_port: 9100
 discord_alert_webhook_url: "{{ vault_discord_alert_webhook_url }}"
 
 # --- Retention ---
-loki_retention_period: 30d
+loki_retention_period: 14d

@@ -7,5 +7,9 @@ Type=oneshot
 WorkingDirectory=/opt/igdb-scrape
 ExecStart=/opt/igdb-scrape/node_modules/.bin/tsx src/steam-reviews-enrich.ts
 EnvironmentFile=/opt/igdb-scrape/.env
+# Metacritic checks per run. steam_map has ~169k apps, so 15,000 a day gives an
+# ~11-day cycle, well inside getGame's 45-day Metacritic expiry. At the 35/min
+# appdetails limit that's about 7 hours.
+Environment=METACRITIC_DAILY_LIMIT=15000
 StandardOutput=append:/var/log/igdb-scrape/steam-reviews-enrich.log
 StandardError=append:/var/log/igdb-scrape/steam-reviews-enrich.log

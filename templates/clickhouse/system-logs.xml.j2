@@ -30,13 +30,26 @@
         <level>{{ clickhouse_text_log_level | default('warning') }}</level>
         <ttl>event_date + INTERVAL {{ clickhouse_text_log_ttl_days | default(7) }} DAY DELETE</ttl>
     </text_log>
-{% for table in ['query_log', 'query_thread_log', 'part_log', 'query_views_log', 'error_log', 'asynchronous_insert_log'] %}
+    <!-- query_log is the one system log we read when debugging, so it stays,
+         with a short TTL. -->
+    <query_log>
+        <ttl>event_date + INTERVAL {{ clickhouse_query_log_ttl_days | default(3) }} DAY DELETE</ttl>
+    </query_log>
+{% for table in ['query_thread_log', 'part_log', 'query_views_log', 'error_log', 'asynchronous_insert_log'] %}
 
     <{{ table }}>
         <ttl>event_date + INTERVAL {{ clickhouse_system_log_ttl_days | default(30) }} DAY DELETE</ttl>
     </{{ table }}>
 {% endfor %}
-{% for table in ['metric_log', 'asynchronous_metric_log', 'latency_log', 'processors_profile_log', 'query_metric_log'] %}
+
+    <!-- Metric logs nobody reads. Writing and merging metric_log and
+         latency_log kept the server at about 355% CPU on 4 cores and near its
+         memory cap on Dec 9, 2026 (HAP-720). -->
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <latency_log remove="1"/>
+    <query_metric_log remove="1"/>
+{% for table in ['processors_profile_log'] %}
 
     <{{ table }}>
         <ttl>event_date + INTERVAL {{ clickhouse_metric_log_ttl_days | default(14) }} DAY DELETE</ttl>

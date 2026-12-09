@@ -169,8 +169,10 @@ analytics data. `templates/clickhouse/system-logs.xml.j2` (deployed as
 |-------|---------|
 | `trace_log` | Off (`remove="1"`), along with the query and global sampling profilers that feed it |
 | `text_log` | Level `warning`, 7-day TTL (`clickhouse_text_log_ttl_days`) |
-| `query_log`, `query_thread_log`, `part_log`, `query_views_log`, `error_log`, `asynchronous_insert_log` | 30-day TTL (`clickhouse_system_log_ttl_days`) |
-| `metric_log`, `asynchronous_metric_log`, `latency_log`, `processors_profile_log`, `query_metric_log` | 14-day TTL (`clickhouse_metric_log_ttl_days`) |
+| `metric_log`, `asynchronous_metric_log`, `latency_log`, `query_metric_log` | Off (`remove="1"`). Nothing reads them, and their writes and merges kept the server near 355% CPU (HAP-720) |
+| `query_log` | 3-day TTL (`clickhouse_query_log_ttl_days`) |
+| `query_thread_log`, `part_log`, `query_views_log`, `error_log`, `asynchronous_insert_log` | 30-day TTL (`clickhouse_system_log_ttl_days`) |
+| `processors_profile_log` | 14-day TTL (`clickhouse_metric_log_ttl_days`) |
 
 The server logger level drops from `trace` to `information`
 (`clickhouse_logger_level`).
@@ -182,8 +184,9 @@ off by default (`session_log`, for example) would turn it on.
 
 A TTL change alters the table definition. When ClickHouse restarts, it renames
 each changed table to `<name>_0` and creates a new one. The rows in the renamed
-tables are not covered by the new TTL, so they stay on disk. `trace_log` stops
-being written but is not dropped. Free the space by hand once the new config
+tables are not covered by the new TTL, so they stay on disk. `trace_log`, `metric_log`,
+`asynchronous_metric_log`, `latency_log` and `query_metric_log` stop being
+written but are not dropped. Free the space by hand once the new config
 is live:
 
 ```sh
@@ -192,7 +195,9 @@ docker exec clickhouse clickhouse-client -q "
   SELECT table, partition, formatReadableSize(sum(bytes_on_disk)) AS size
   FROM system.parts
   WHERE active AND database = 'system'
-    AND (table = 'trace_log' OR match(table, '_[0-9]+$'))
+    AND (table IN ('trace_log', 'metric_log', 'asynchronous_metric_log',
+                   'latency_log', 'query_metric_log')
+         OR match(table, '_[0-9]+$'))
   GROUP BY table, partition ORDER BY table, partition"
 
 # Drop by partition (monthly, YYYYMM). ClickHouse refuses to DROP or TRUNCATE

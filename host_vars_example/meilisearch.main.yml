@@ -8,6 +8,13 @@ meilisearch_openai_api_key: "{{ vault_meilisearch_openai_api_key }}"
 meilisearch_private_ip: "10.0.0.2"
 appview_private_ip: "10.0.0.1"
 
+# --- Optional public HTTPS (HAP-713) ---
+# Set to serve Meilisearch's client routes over HTTPS on this hostname, for
+# HappyView instances that can't reach the private network. Point the
+# hostname's DNS at the box first, so Caddy can get a certificate. Leave
+# empty to keep Meilisearch private-only.
+meilisearch_public_hostname: ""
+
 # --- Base role: allow 7700 from appview only ---
 ufw_allowed_from:
   - { port: "7700", from_ip: "{{ appview_private_ip }}", proto: tcp }

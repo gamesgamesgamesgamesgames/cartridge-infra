@@ -1,23 +1,72 @@
-{{ happyview_hostname }} {
-    handle {{ happyview_base_path | default('/hv') }} {
-        redir {{ happyview_base_path | default('/hv') }}/ permanent
+{% set hv_base = happyview_base_path | default('/hv') %}
+# Access log for g5's XRPC and OAuth traffic (HAP-725, HAP-726). It exists to
+# count requests per method and per calling app, so it keeps the method, path,
+# status, timing, User-Agent, Origin and the Referer's origin, and drops what
+# identifies a person: client IPs (Caddy's and Cloudflare's), cookies, tokens,
+# DPoP proofs, client secrets and query strings. The client key is hashed, so
+# a caller can be matched to an API client on the box without the key itself
+# being written down. Rolled at 50 MiB, at most 10 files and 30 days.
+(g5_access_log) {
+    log {
+        output file /data/logs/g5-access-{args[0]}.log {
+            roll_size 50MiB
+            roll_keep 10
+            roll_keep_for 720h
+        }
+        format filter {
+            wrap json
+            fields {
+                request>remote_ip delete
+                request>remote_port delete
+                request>client_ip delete
+                request>uri regexp "\?.*$" ""
+                request>headers>Authorization delete
+                request>headers>Cookie delete
+                request>headers>Dpop delete
+                request>headers>X-Client-Secret delete
+                request>headers>X-Client-Key hash
+                request>headers>Referer regexp "^(https?://[^/]+).*$" "$1"
+                request>headers>Cf-Connecting-Ip delete
+                request>headers>True-Client-Ip delete
+                request>headers>X-Forwarded-For delete
+                request>headers>X-Real-Ip delete
+                request>headers>Cdn-Loop delete
+                request>headers>Cf-Ray delete
+                request>headers>Cf-Ipcountry delete
+                request>headers>Cf-Visitor delete
+                resp_headers delete
+                user_id delete
+            }
+        }
     }
-    handle {{ happyview_base_path | default('/hv') }}/ {
+}
+
+{{ happyview_hostname }} {
+    import g5_access_log apex
+
+    handle {{ hv_base }} {
+        log_skip
+        redir {{ hv_base }}/ permanent
+    }
+    handle {{ hv_base }}/ {
+        log_skip
         reverse_proxy happyview:3000
     }
-    handle {{ happyview_base_path | default('/hv') }}/* {
+    handle {{ hv_base }}/* {
+        log_skip
         reverse_proxy happyview:3000
     }
     handle /xrpc/* {
-        rewrite * {{ happyview_base_path | default('/hv') }}{uri}
+        rewrite * {{ hv_base }}{uri}
         reverse_proxy happyview:3000
     }
     handle /oauth/* {
-        rewrite * {{ happyview_base_path | default('/hv') }}{uri}
+        rewrite * {{ hv_base }}{uri}
         reverse_proxy happyview:3000
     }
 
     handle {
+        log_skip
         reverse_proxy docs:3001
     }
 }
@@ -25,6 +74,30 @@
 {{ cartridge_api_hostname }} {
     reverse_proxy happyview:3000
 }
+
+{% if g5_api_hostname | default('') %}
+# g5's own API host (HAP-725). It serves the same HappyView as the apex's
+# /xrpc. HappyView answers only hosts it knows (421 "Unknown host" otherwise)
+# and serves under BASE_PATH, so requests are rewritten under the base path and
+# presented to it as the apex. /oauth stays on the apex: HappyView's OAuth is
+# tied to its PUBLIC_URL, and moves with it at the HappyProto cutover (HAP-447).
+{{ g5_api_hostname }} {
+    import g5_access_log api
+
+    handle /xrpc/* {
+        rewrite * {{ hv_base }}{uri}
+        reverse_proxy happyview:3000 {
+            header_up Host {{ happyview_hostname }}
+            header_up X-Forwarded-Host {{ happyview_hostname }}
+        }
+    }
+
+    handle {
+        log_skip
+        respond 404
+    }
+}
+{% endif %}
 
 # Public analytics ingest. Only entry point to the colocated ClickHouse; the
 # INSERT-only `ingest` user's password gates writes.

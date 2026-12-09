@@ -19,6 +19,12 @@ while [ "$deleted" -lt "$total" ]; do
 done
 
 sqlite3 "$DB" "PRAGMA wal_checkpoint(TRUNCATE);" > /dev/null
+
+# DELETE leaves freed pages inside the file, so it never shrinks. VACUUM
+# rewrites it. It holds an exclusive lock for the rewrite, which is short
+# because only the retention window's rows remain.
+sqlite3 -cmd ".timeout 30000" "$DB" "VACUUM; PRAGMA wal_checkpoint(TRUNCATE);" > /dev/null
+
 after=$(stat -c %s "$DB")
 echo "sequencer size after: $(numfmt --to=iec "$after")"
 echo "done"

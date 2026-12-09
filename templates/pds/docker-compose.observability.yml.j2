@@ -37,7 +37,7 @@ services:
       - {{ pds_data_dir }}/prometheus-data:/prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.time={{ prometheus_retention_time | default("14d") }}
       - --web.listen-address=127.0.0.1:{{ prometheus_port }}
 
   alertmanager:

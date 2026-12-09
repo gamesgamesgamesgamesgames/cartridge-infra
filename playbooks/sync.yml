@@ -153,6 +153,45 @@
         dest: /etc/logrotate.d/igdb-scrape
         mode: "0644"
 
+    # --- Keep unattended upgrades away from the sync ---
+    # needrestart (run by unattended-upgrades) restarted igdb-sync mid-run on
+    # Dec 9, throwing away 6h of progress. List igdb-* units as needing a
+    # restart, but never restart them automatically.
+    - name: Create needrestart drop-in directory
+      file:
+        path: /etc/needrestart/conf.d
+        state: directory
+        mode: "0755"
+
+    - name: Never auto-restart igdb units from needrestart
+      copy:
+        content: |
+          # Managed by Ansible (cartridge-infra playbooks/sync.yml)
+          $nrconf{override_rc}{qr(^igdb-)} = 0;
+        dest: /etc/needrestart/conf.d/50-igdb.conf
+        mode: "0644"
+
+    # igdb-sync starts at 00:00 UTC and runs up to ~20h on catch-up nights.
+    # The stock apt-daily-upgrade time (06:00 + up to 60m) lands mid-run, so
+    # run upgrades just before the sync starts instead.
+    - name: Create apt-daily-upgrade timer drop-in directory
+      file:
+        path: /etc/systemd/system/apt-daily-upgrade.timer.d
+        state: directory
+        mode: "0755"
+
+    - name: Move apt-daily-upgrade out of the sync window
+      copy:
+        content: |
+          # Managed by Ansible (cartridge-infra playbooks/sync.yml)
+          [Timer]
+          OnCalendar=
+          OnCalendar=*-*-* {{ apt_upgrade_time_utc | default('22:00') }}:00 UTC
+          RandomizedDelaySec=30m
+        dest: /etc/systemd/system/apt-daily-upgrade.timer.d/override.conf
+        mode: "0644"
+      notify: reload systemd
+
     # --- Enable and start services ---
     - name: Flush handlers before starting services
       meta: flush_handlers

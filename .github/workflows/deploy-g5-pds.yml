@@ -1,0 +1,80 @@
+name: Deploy g5-pds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'roles/base/**'
+      - 'templates/g5-pds/**'
+      - 'playbooks/g5-pds.yml'
+      - 'ansible.cfg'
+      - '.github/workflows/deploy-g5-pds.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-g5-pds
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy g5-pds host
+    runs-on: depot-ubuntu-latest
+    # Off until the server exists and its secrets are set (docs/g5-pds.md).
+    if: vars.G5_PDS_ENABLED == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Ansible
+        run: pip install ansible
+
+      - name: Setup SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.G5_PDS_SSH_KEY }}
+          SERVER_IP: ${{ secrets.G5_PDS_SERVER_IP }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SERVER_IP" >> ~/.ssh/known_hosts
+
+      - name: Create inventory
+        env:
+          SERVER_IP: ${{ secrets.G5_PDS_SERVER_IP }}
+        run: |
+          printf 'all:\n  hosts:\n    g5-pds:\n      ansible_host: "%s"\n      ansible_ssh_private_key_file: ~/.ssh/deploy_key\n' \
+            "$SERVER_IP" > inventory.yml
+
+      - name: Run Ansible playbook
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+          G5_PDS_JWT_SECRET: ${{ secrets.G5_PDS_JWT_SECRET }}
+          G5_PDS_ADMIN_TOKEN: ${{ secrets.G5_PDS_ADMIN_TOKEN }}
+          G5_PDS_INTERNAL_TOKEN: ${{ secrets.G5_PDS_INTERNAL_TOKEN }}
+          G5_PDS_KEK: ${{ secrets.G5_PDS_KEK }}
+          G5_PDS_PLC_ROTATION_KEY: ${{ secrets.G5_PDS_PLC_ROTATION_KEY }}
+          G5_PDS_S3_ACCESS_KEY: ${{ secrets.G5_PDS_S3_ACCESS_KEY }}
+          G5_PDS_S3_SECRET_KEY: ${{ secrets.G5_PDS_S3_SECRET_KEY }}
+          G5_PDS_CLOUDFLARE_API_TOKEN: ${{ secrets.G5_PDS_CLOUDFLARE_API_TOKEN }}
+          G5_PDS_ALERT_WEBHOOK_URL: ${{ secrets.G5_PDS_DISCORD_ALERT_WEBHOOK_URL }}
+        run: |
+          ansible-playbook playbooks/g5-pds.yml \
+            -i inventory.yml \
+            --private-key ~/.ssh/deploy_key \
+            -u root \
+            -e "g5_pds_jwt_secret=$G5_PDS_JWT_SECRET" \
+            -e "g5_pds_admin_token=$G5_PDS_ADMIN_TOKEN" \
+            -e "g5_pds_internal_token=$G5_PDS_INTERNAL_TOKEN" \
+            -e "g5_pds_kek=$G5_PDS_KEK" \
+            -e "g5_pds_plc_rotation_key=$G5_PDS_PLC_ROTATION_KEY" \
+            -e "g5_pds_s3_access_key=$G5_PDS_S3_ACCESS_KEY" \
+            -e "g5_pds_s3_secret_key=$G5_PDS_S3_SECRET_KEY" \
+            -e "g5_pds_cloudflare_api_token=$G5_PDS_CLOUDFLARE_API_TOKEN" \
+            -e "g5_pds_alert_webhook_url=$G5_PDS_ALERT_WEBHOOK_URL"
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

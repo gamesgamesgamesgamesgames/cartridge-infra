@@ -1,0 +1,9 @@
+#!/bin/sh
+# Posts to Discord when vlPDS stops answering or a filesystem passes 85%.
+problems=""
+curl -sf --max-time 10 http://127.0.0.1:2583/xrpc/_health > /dev/null || problems="vlPDS /xrpc/_health is not answering"
+full=$(df -P -x tmpfs -x overlay | awk 'NR > 1 && $5 + 0 >= 85 {print $6 " " $5}')
+[ -n "$full" ] && problems="${problems:+$problems; }disk: $full"
+[ -z "$problems" ] && exit 0
+body=$(printf '{"content":"g5-pds: %s"}' "$problems")
+curl -sf --max-time 10 -H 'Content-Type: application/json' -d "$body" '{{ g5_pds_alert_webhook_url }}' > /dev/null

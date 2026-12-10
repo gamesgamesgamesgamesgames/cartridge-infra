@@ -1,0 +1,218 @@
+---
+# pds.gamesgamesgamesgames.games on vlPDS, and the group host for game groups
+# at <game rkey>.groups.kart.sh (HAP-748, docs/g5-pds.md). It takes over the
+# hostname from the reference PDS on `pds` at the cutover
+# (docs/g5-pds-cutover.md).
+- name: Provision g5-pds (vlPDS + Caddy)
+  hosts: g5-pds
+  become: yes
+  vars:
+    g5_pds_root: /opt/g5-pds
+    g5_pds_cache_dir: /var/lib/g5-pds-cache
+    g5_pds_hostname: pds.gamesgamesgamesgames.games
+    g5_pds_service_did: did:web:pds.gamesgamesgamesgames.games
+    g5_pds_handle_domain: groups.kart.sh
+    g5_pds_contact_email: admin@pds.gamesgamesgamesgames.games
+    # The happyproto build of vlPDS (happyproto/infrastructure, images/vlpds),
+    # by digest, so this file names exactly what runs.
+    g5_pds_image: "ghcr.io/happyproto/vlpds@sha256:replace-me"
+    g5_pds_caddy_image: ghcr.io/gamesgamesgamesgamesgames/caddy-cloudflare:2.10.0
+    # The R2 account that also holds pds-blobs, so the blob copy is server-side.
+    g5_pds_s3_endpoint: https://289e5405fe26470bc6feebdce9582822.r2.cloudflarestorage.com
+    g5_pds_s3_bucket: g5-pds
+    g5_pds_s3_prefix: g5
+    g5_pds_plc_recovery_did_key: "replace-me"
+    # Empty until the cutover: the relay hears of this host then.
+    g5_pds_crawlers: []
+    # The catalogue is one 1.4 GB repo with 254 GB of blobs.
+    g5_pds_max_import_mb: 4096
+    g5_pds_blob_quota_gb: 0
+    # The blobs are copied in days before the repo that references them, and
+    # vlPDS deletes unreferenced blobs older than the grace (6 h by default).
+    # 30 days until the cutover is verified; then remove it.
+    g5_pds_blob_gc_grace_secs: 2592000
+    g5_pds_mem_limit_mb: 6144
+    g5_pds_disk_cache_mb: 8192
+    # Until the cutover, the hostname still points at `pds`; this makes the
+    # deploy's checks and the cutover scripts reach this host instead.
+    g5_pds_self_resolve: true
+    g5_pds_alert_webhook_url: ""
+  roles:
+    - base
+  tasks:
+    - name: Require the image digest, recovery key and secrets
+      assert:
+        that:
+          - "'replace-me' not in g5_pds_image"
+          - g5_pds_plc_recovery_did_key is match('^did:key:z')
+          - g5_pds_jwt_secret | length >= 32
+          - g5_pds_admin_token | length >= 32
+          - g5_pds_internal_token | length >= 32
+          - g5_pds_jwt_secret != g5_pds_admin_token
+          - g5_pds_admin_token != g5_pds_internal_token
+          - g5_pds_jwt_secret != g5_pds_internal_token
+          - g5_pds_kek is match('^[0-9a-f]{64}$')
+          - g5_pds_plc_rotation_key | length > 0
+          - g5_pds_s3_access_key | length > 0
+          - g5_pds_s3_secret_key | length > 0
+          - g5_pds_cloudflare_api_token | length > 0
+        fail_msg: >-
+          g5_pds_image needs the digest and g5_pds_plc_recovery_did_key a did:key.
+          The JWT secret, admin token and internal token must each be 32+ bytes
+          and all different, the KEK 64 hex characters, and the rest set
+          (docs/g5-pds.md, "Secrets").
+      no_log: true
+
+    - name: Raise the accept queues
+      sysctl:
+        name: "{{ item }}"
+        value: "16384"
+        sysctl_file: /etc/sysctl.d/60-g5-pds.conf
+        reload: true
+      loop:
+        - net.core.somaxconn
+        - net.ipv4.tcp_max_syn_backlog
+
+    - name: Resolve the PDS hostname to this host
+      lineinfile:
+        path: /etc/hosts
+        line: "127.0.0.1 {{ g5_pds_hostname }}"
+        regexp: '^127\.0\.0\.1\s+{{ g5_pds_hostname | regex_escape }}$'
+        state: "{{ 'present' if g5_pds_self_resolve | bool else 'absent' }}"
+
+    # The image runs as uid 10001.
+    - name: Create the g5-pds directories
+      file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner | default('root') }}"
+        group: "{{ item.owner | default('root') }}"
+        mode: "{{ item.mode | default('0755') }}"
+      loop:
+        - { path: "{{ g5_pds_root }}" }
+        - { path: "{{ g5_pds_root }}/secrets", owner: "10001", mode: "0500" }
+        - { path: "{{ g5_pds_root }}/cutover", owner: "root", mode: "0700" }
+        - { path: "{{ g5_pds_cache_dir }}", owner: "10001", mode: "0700" }
+        - { path: "{{ g5_pds_root }}/caddy" }
+        - { path: "{{ g5_pds_root }}/caddy/conf" }
+        - { path: "{{ g5_pds_root }}/caddy/data", mode: "0700" }
+        - { path: "{{ g5_pds_root }}/caddy/config", mode: "0700" }
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Write the secret files
+      copy:
+        content: "{{ item.content }}"
+        dest: "{{ g5_pds_root }}/secrets/{{ item.name }}"
+        owner: "10001"
+        group: "10001"
+        mode: "0400"
+      loop:
+        - { name: jwt-secret, content: "{{ g5_pds_jwt_secret }}" }
+        - { name: admin-token, content: "{{ g5_pds_admin_token }}" }
+        - { name: internal-token, content: "{{ g5_pds_internal_token }}" }
+        - { name: kek, content: "{{ g5_pds_kek }}" }
+        - { name: plc-rotation.key, content: "{{ g5_pds_plc_rotation_key | trim }}" }
+        - { name: s3-access-key, content: "{{ g5_pds_s3_access_key }}" }
+        - { name: s3-secret-key, content: "{{ g5_pds_s3_secret_key }}" }
+      loop_control:
+        label: "{{ item.name }}"
+      diff: false
+      no_log: true
+      notify: restart g5-pds
+
+    - name: Write the Caddy token
+      copy:
+        content: "CLOUDFLARE_API_TOKEN={{ g5_pds_cloudflare_api_token }}\n"
+        dest: "{{ g5_pds_root }}/caddy.env"
+        mode: "0600"
+      diff: false
+      no_log: true
+      notify: restart g5-pds
+
+    - name: Deploy the settings, Caddyfile, compose file and unit
+      template:
+        src: "../templates/g5-pds/{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: "0644"
+      loop:
+        - { src: vlpds.env.j2, dest: "{{ g5_pds_root }}/vlpds.env" }
+        - { src: Caddyfile.j2, dest: "{{ g5_pds_root }}/caddy/conf/Caddyfile" }
+        - { src: docker-compose.yml.j2, dest: "{{ g5_pds_root }}/docker-compose.yml" }
+        - { src: g5-pds.service.j2, dest: /etc/systemd/system/g5-pds.service }
+      loop_control:
+        label: "{{ item.dest }}"
+      notify:
+        - reload systemd
+        - restart g5-pds
+
+    # Both images are pinned in the compose file, so a new one changes it and
+    # restarts the service; the pull only fetches them first.
+    - name: Pull the images
+      command: docker compose -f {{ g5_pds_root }}/docker-compose.yml pull
+      changed_when: false
+
+    - name: Install the health and disk alert
+      template:
+        src: "../templates/g5-pds/{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: g5-pds-alert.sh.j2, dest: /usr/local/bin/g5-pds-alert, mode: "0700" }
+        - { src: g5-pds-alert.service.j2, dest: /etc/systemd/system/g5-pds-alert.service, mode: "0644" }
+        - { src: g5-pds-alert.timer.j2, dest: /etc/systemd/system/g5-pds-alert.timer, mode: "0644" }
+      loop_control:
+        label: "{{ item.dest }}"
+      no_log: true
+      notify: reload systemd
+
+    - name: Enable the alert timer
+      systemd:
+        name: g5-pds-alert.timer
+        enabled: "{{ g5_pds_alert_webhook_url | length > 0 }}"
+        state: "{{ 'started' if g5_pds_alert_webhook_url | length > 0 else 'stopped' }}"
+        daemon_reload: yes
+
+    - name: Enable g5-pds
+      systemd:
+        name: g5-pds
+        enabled: yes
+        state: started
+        daemon_reload: yes
+
+    - name: Flush handlers before the checks
+      meta: flush_handlers
+
+    - name: Wait for vlPDS
+      uri:
+        url: "http://127.0.0.1:2583/xrpc/_health"
+      register: g5_pds_health
+      until: g5_pds_health.status == 200
+      retries: 60
+      delay: 5
+
+    - name: The PDS answers through Caddy with its own certificate
+      uri:
+        url: "https://{{ g5_pds_hostname }}/xrpc/com.atproto.server.describeServer"
+        return_content: true
+      register: g5_pds_describe
+      until: g5_pds_describe.status == 200
+      retries: 30
+      delay: 10
+      when: g5_pds_self_resolve | bool
+
+    - name: The admin listener is on loopback only
+      shell: ss -Htln | awk '{print $4}' | grep -E ':(2583|2585|9583)$'
+      register: g5_pds_listeners
+      changed_when: false
+      failed_when: g5_pds_listeners.stdout_lines | reject('match', '^127\.0\.0\.1:') | list | length > 0
+
+  handlers:
+    - name: reload systemd
+      systemd:
+        daemon_reload: yes
+
+    - name: restart g5-pds
+      systemd:
+        name: g5-pds
+        state: restarted

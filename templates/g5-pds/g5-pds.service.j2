@@ -1,0 +1,16 @@
+[Unit]
+Description=vlPDS (pds.gamesgamesgamesgames.games)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={{ g5_pds_root }}
+ExecStart=/usr/bin/docker compose --file {{ g5_pds_root }}/docker-compose.yml up
+ExecStop=/usr/bin/docker compose --file {{ g5_pds_root }}/docker-compose.yml down --timeout 90
+TimeoutStartSec=300
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

@@ -82,7 +82,7 @@ timer.
    ```
    python3 convert.py copy-blobs --list blobs.tsv --did did:web:gamesgamesgamesgames.games \
      --src-bucket pds-blobs --dst-bucket g5-pds --dst-prefix g5 \
-     --state copy.json --missing missing.tsv
+     --state copy.json --missing missing.tsv --jobs 384
    ```
 
    It's resumable: rerun the same command after any stop. It refuses
@@ -289,7 +289,7 @@ and the import before the window.
 - Delete the throwaway bucket, node and CAR afterwards: they hold a copy of
   the account.
 
-Results so far (2026-12-10):
+Results (2026-12-10):
 
 | Step | Result |
 |---|---|
@@ -297,7 +297,7 @@ Results so far (2026-12-10):
 | `importRepo` into a local vlPDS release build on local MinIO, `--max-import-mb 4096` | 19 s. The node peaked at about 4 GB RSS |
 | `verify` | the data root matches the CAR's |
 | `vlpds admin check-repo` | 1,147,138 records (the old PDS has 1,147,138), MST rebuilt and matching, no missing nodes or index rows |
-| R2 `CopyObject` rate | not measured yet: needs the throwaway bucket |
+| R2 `CopyObject`, `pds-blobs` to a throwaway bucket, 20K random blobs | 321/s at 128 in flight, 825/s at 384 (`--jobs 384`): about 46 minutes for all 2,269,867. None missing; a 1,000-blob check matched; a rerun skips everything in 1 s |
 
 On g5-pds against R2 the import will be slower than on local MinIO. The
 rehearsal (A6) measures it there, and the window's estimate uses that.

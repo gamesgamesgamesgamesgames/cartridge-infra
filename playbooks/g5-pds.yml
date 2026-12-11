@@ -21,7 +21,7 @@
     g5_pds_s3_endpoint: https://289e5405fe26470bc6feebdce9582822.r2.cloudflarestorage.com
     g5_pds_s3_bucket: g5-pds
     g5_pds_s3_prefix: g5
-    g5_pds_plc_recovery_did_key: "replace-me"
+    g5_pds_plc_recovery_did_key: "did:key:zQ3shk5nKUJsjpd8pi3UcyDtiUvQHQAwvKZPBzZPDboMXvewx"
     # Empty until the cutover: the relay hears of this host then.
     g5_pds_crawlers: []
     # The catalogue is one 1.4 GB repo with 254 GB of blobs.

@@ -15,7 +15,7 @@
     g5_pds_contact_email: admin@pds.gamesgamesgamesgames.games
     # The happyproto build of vlPDS (happyproto/infrastructure, images/vlpds),
     # by digest, so this file names exactly what runs.
-    g5_pds_image: "ghcr.io/happyproto/vlpds@sha256:replace-me"
+    g5_pds_image: "ghcr.io/happyproto/vlpds@sha256:bcbb04813bb589c732fd9b01357046f23206f2be7eaf5cbe2a1675f460b770c0"
     g5_pds_caddy_image: ghcr.io/gamesgamesgamesgamesgames/caddy-cloudflare:2.10.0
     # The R2 account that also holds pds-blobs, so the blob copy is server-side.
     g5_pds_s3_endpoint: https://289e5405fe26470bc6feebdce9582822.r2.cloudflarestorage.com

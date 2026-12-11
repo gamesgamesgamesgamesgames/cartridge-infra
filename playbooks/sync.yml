@@ -171,7 +171,7 @@
         dest: /etc/needrestart/conf.d/50-igdb.conf
         mode: "0644"
 
-    # igdb-sync starts at 00:00 UTC and runs up to ~20h on catch-up nights.
+    # igdb-sync starts at 00:00 UTC and runs up to its 8h TimeoutStartSec.
     # The stock apt-daily-upgrade time (06:00 + up to 60m) lands mid-run, so
     # run upgrades just before the sync starts instead.
     - name: Create apt-daily-upgrade timer drop-in directory

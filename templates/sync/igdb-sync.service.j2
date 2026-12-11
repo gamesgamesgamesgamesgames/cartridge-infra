@@ -9,3 +9,6 @@ ExecStart=/opt/igdb-scrape/node_modules/.bin/tsx src/sync.ts
 EnvironmentFile=/opt/igdb-scrape/.env
 StandardOutput=append:/var/log/igdb-scrape/igdb-sync.log
 StandardError=append:/var/log/igdb-scrape/igdb-sync.log
+# The sync stops itself at its run budget (6h by default). This is the
+# backstop. RuntimeMaxSec= doesn't apply: a oneshot stays activating.
+TimeoutStartSec={{ igdb_sync_timeout | default('8h') }}

@@ -1,0 +1,27 @@
+name: Test g5-pds scripts
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/g5-pds/**'
+      - '.github/workflows/test-g5-pds-scripts.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/g5-pds/**'
+      - '.github/workflows/test-g5-pds-scripts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Conversion script tests
+    runs-on: depot-ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Fixtures and a local HTTP server: touches no bucket or PDS.
+      - name: Unit tests
+        run: python3 -W error::ResourceWarning -m unittest discover -s scripts/g5-pds -p 'test_*.py'

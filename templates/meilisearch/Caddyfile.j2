@@ -1,3 +1,21 @@
 :80 {
     respond /health 200
 }
+{% if meilisearch_public_hostname | default('') %}
+
+# Public HTTPS for HappyView instances that can't reach the private network,
+# such as a HappyProto tenant (HAP-713). Meilisearch's own API keys gate
+# every call: give each client a key scoped to the actions and indexes it
+# needs, never the master key. Only the routes a client uses are proxied;
+# key, dump, snapshot and other admin routes answer 404 here and stay
+# reachable on the private address alone.
+{{ meilisearch_public_hostname }} {
+    @client path /health /indexes /indexes/* /multi-search /tasks /tasks/*
+    handle @client {
+        reverse_proxy meilisearch:7700
+    }
+    handle {
+        respond 404
+    }
+}
+{% endif %}

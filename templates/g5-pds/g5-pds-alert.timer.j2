@@ -1,0 +1,9 @@
+[Unit]
+Description=g5-pds health and disk alert every 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

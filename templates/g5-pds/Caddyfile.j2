@@ -1,0 +1,64 @@
+# Rendered by Ansible into {{ g5_pds_root }}/caddy/conf/Caddyfile.
+# Both certificates by DNS-01 in their own Cloudflare zones, so the
+# hostname's exists before DNS points here.
+{
+	email {{ g5_pds_contact_email }}
+	admin localhost:2019
+}
+
+(g5_pds_tls) {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		resolvers 1.1.1.1 1.0.0.1
+	}
+}
+
+(g5_pds_proxy) {
+	@blocked path /internal/* /metrics /debug/* /xrpc/vlpds.admin.* /xrpc/com.atproto.admin.* /admin /admin/*
+	respond @blocked 404
+
+	@import path /xrpc/com.atproto.repo.importRepo
+	request_body @import {
+		max_size {{ g5_pds_max_import_mb + 64 }}MiB
+	}
+	@other not path /xrpc/com.atproto.repo.importRepo
+	request_body @other {
+		max_size 105MiB
+	}
+
+	log {
+		output stdout
+		format json
+	}
+
+	reverse_proxy 127.0.0.1:2583 {
+		lb_try_duration 10s
+		lb_try_interval 250ms
+		flush_interval -1
+		stream_close_delay 5m
+	}
+}
+
+{{ g5_pds_hostname }} {
+	import g5_pds_tls
+	import g5_pds_proxy
+}
+
+# One certificate for every group handle; vlPDS says per request whether the
+# name is an active local handle, and anything else gets an empty 404.
+*.{{ g5_pds_handle_domain }} {
+	import g5_pds_tls
+	forward_auth 127.0.0.1:2583 {
+		uri /tls-check?domain={host}
+		lb_try_duration 10s
+		lb_try_interval 250ms
+		@unknown status 4xx
+		handle_response @unknown {
+			respond 404
+		}
+		handle_response {
+			respond 503
+		}
+	}
+	import g5_pds_proxy
+}

@@ -1,0 +1,44 @@
+# Rendered by Ansible into {{ g5_pds_root }}/docker-compose.yml.
+# Never `docker kill` vlPDS: a graceful stop hands back its shards in about a
+# second; a kill makes the next start wait out the 2-minute lease.
+name: g5-pds
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
+services:
+  vlpds:
+    logging: *logging
+    container_name: g5-pds
+    image: "{{ g5_pds_image }}"
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 90s
+    # vlPDS binds loopback itself, so its admin listener is never published.
+    network_mode: host
+    env_file: ["{{ g5_pds_root }}/vlpds.env"]
+    command: ["--firehose-ring-mb", "64"]
+    volumes:
+      - "{{ g5_pds_root }}/secrets:/run/vlpds:ro"
+      - "{{ g5_pds_cache_dir }}:/var/lib/vlpds/cache"
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
+    mem_limit: {{ g5_pds_mem_limit_mb }}m
+    memswap_limit: {{ g5_pds_mem_limit_mb }}m
+
+  caddy:
+    logging: *logging
+    container_name: g5-pds-caddy
+    image: "{{ g5_pds_caddy_image }}"
+    restart: unless-stopped
+    network_mode: host
+    env_file: ["{{ g5_pds_root }}/caddy.env"]
+    volumes:
+      - "{{ g5_pds_root }}/caddy/conf:/etc/caddy:ro"
+      - "{{ g5_pds_root }}/caddy/data:/data"
+      - "{{ g5_pds_root }}/caddy/config:/config"

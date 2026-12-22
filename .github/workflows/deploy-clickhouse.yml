@@ -62,7 +62,7 @@ jobs:
           if [ "$MIGRATE_ONLY" = "true" ]; then TAGS="--tags migrate"; fi
           ansible-playbook playbooks/clickhouse.yml $TAGS \
             -e "clickhouse_data_dir=/opt/clickhouse" \
-            -e "clickhouse_image_tag=25.3" \
+            -e "clickhouse_image_tag=25.3@sha256:b627d7a9bc0e0c1bac26cdbe9d2fc6316faa29c5d8a174f28f5abd57d0fa6ba2" \
             -e "clickhouse_mem_limit=2g" \
             -e "clickhouse_ingest_password=$CLICKHOUSE_INGEST_PASSWORD" \
             -e "clickhouse_readonly_password=$CLICKHOUSE_READONLY_PASSWORD"

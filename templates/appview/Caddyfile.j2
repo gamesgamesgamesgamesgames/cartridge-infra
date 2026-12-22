@@ -17,6 +17,28 @@
         reverse_proxy happyview:3000
     }
 
+{% if igdb_sync_api_client_id | default('') %}
+{% set igdb_sync_client_id = 'https://' ~ happyview_hostname ~ '/clients/igdb-sync/oauth-client-metadata.json' %}
+    # OAuth client metadata for the IGDB sync's confidential HappyView API client.
+    handle /clients/igdb-sync/oauth-client-metadata.json {
+        header Content-Type application/json
+        respond `{{ {
+            'client_id': igdb_sync_client_id,
+            'client_name': 'Cartridge IGDB sync',
+            'client_uri': 'https://' ~ happyview_hostname,
+            'application_type': 'web',
+            'grant_types': ['authorization_code', 'refresh_token'],
+            'response_types': ['code'],
+            'redirect_uris': ['http://127.0.0.1:9473/oauth/callback'],
+            'scope': 'atproto transition:generic',
+            'token_endpoint_auth_method': 'private_key_jwt',
+            'token_endpoint_auth_signing_alg': 'ES256',
+            'jwks_uri': 'https://' ~ happyview_hostname ~ '/oauth/clients/' ~ igdb_sync_api_client_id ~ '/jwks.json',
+            'dpop_bound_access_tokens': true,
+        } | to_json }}` 200
+    }
+
+{% endif %}
     handle {
         reverse_proxy docs:3001
     }

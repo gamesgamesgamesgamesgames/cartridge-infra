@@ -66,6 +66,7 @@ jobs:
             -e "postgres_user=happyview" \
             -e "postgres_password=$POSTGRES_PASSWORD" \
             -e "happyview_public_url=https://gamesgamesgamesgames.games" \
+            -e "igdb_sync_api_client_id=" \
             -e "happyview_session_secret=$SESSION_SECRET" \
             -e "happyview_token_encryption_key=$TOKEN_ENCRYPTION_KEY" \
             -e "happyview_relay_url=https://bsky.network" \

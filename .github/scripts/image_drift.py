@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Compare appview's container images with their registries.
-
-Reads registries only. With --publish it opens or updates one draft PR per
-image that has an update, falling back to a single issue when Actions may not
-create PRs. It never merges, deploys, touches a host, or edits workflow files.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -34,6 +27,7 @@ INDEX_TYPES = ", ".join(
 ISSUE_TITLE = "Image updates for appview"
 BRANCH_PREFIX = "image-drift/"
 PR_REFUSED = "not permitted to create or approve pull requests"
+BOT = "app/github-actions"
 WORKFLOWS = ".github/workflows/"
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
@@ -432,9 +426,34 @@ class PullRequestsRefused(Exception):
     pass
 
 
+class Author(TypedDict):
+    login: str
+
+
+class PullRequest(TypedDict):
+    number: int
+    isCrossRepository: bool
+    author: Author
+
+
+class Issue(TypedDict):
+    number: int
+    title: str
+    author: Author
+
+
 def open_pr(branch: str) -> str | None:
-    found = json.loads(run("gh", "pr", "list", "--head", branch, "--state", "open", "--json", "number").stdout)
-    return str(found[0]["number"]) if found else None
+    found = cast(
+        list[PullRequest],
+        json.loads(run("gh", "pr", "list", "--head", branch, "--state", "open", "--json", "number,isCrossRepository,author").stdout),
+    )
+    own = [pr for pr in found if not pr["isCrossRepository"] and pr["author"]["login"] == BOT]
+    return str(own[0]["number"]) if own else None
+
+
+def ensure_unchanged(finding: Finding) -> None:
+    if locate(finding.image) != finding.in_use:
+        raise RuntimeError("the base branch's value differs from the one checked; skipping until the next run")
 
 
 def push_branch(finding: Finding, branch: str, base: str) -> None:
@@ -442,6 +461,7 @@ def push_branch(finding: Finding, branch: str, base: str) -> None:
     start = run("git", "rev-parse", "HEAD").stdout.strip()
     try:
         run("git", "checkout", "-q", "-f", "-B", branch, f"origin/{base}")
+        ensure_unchanged(finding)
         for path, text in rewrite(finding).items():
             (ROOT / path).write_text(text)
         run("git", "commit", "-q", "-s", "-a", "-m", pr_title(finding))
@@ -486,8 +506,16 @@ def close_stale_pr(finding: Finding) -> None:
 
 
 def open_issue() -> int | None:
-    issues = json.loads(run("gh", "issue", "list", "--state", "open", "--search", f'in:title "{ISSUE_TITLE}"', "--json", "number,title").stdout)
-    return next((item["number"] for item in issues if item["title"] == ISSUE_TITLE), None)
+    issues = cast(
+        list[Issue],
+        json.loads(
+            run(
+                "gh", "issue", "list", "--state", "open", "--author", BOT,
+                "--search", f'in:title "{ISSUE_TITLE}"', "--json", "number,title,author",
+            ).stdout
+        ),
+    )
+    return next((item["number"] for item in issues if item["title"] == ISSUE_TITLE and item["author"]["login"] == BOT), None)
 
 
 def publish_issue(findings: list[Finding], table: str) -> None:
@@ -541,7 +569,7 @@ def publish(findings: list[Finding], table: str, base: str) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument("--publish", action="store_true", help="open or update PRs, or the fallback issue")
     parser.add_argument("--base", default="main")
     args = parser.parse_args()

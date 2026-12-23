@@ -89,12 +89,14 @@ jobs:
           DISK_ALERT_WEBHOOK_URL: ${{ secrets.APPVIEW_DISK_ALERT_WEBHOOK_URL }}
           MEILISEARCH_API_KEY: ${{ secrets.APPVIEW_MEILISEARCH_API_KEY }}
           DOCS_CLIENT_KEY: ${{ secrets.DOCS_CLIENT_KEY }}
+          HAPPYVIEW_IMAGE_TAG: ${{ github.event.client_payload.happyview_tag }}
         run: |
           ansible-playbook playbooks/appview-deploy.yml \
             -e "happyview_hostname=gamesgamesgamesgames.games" \
             -e "cartridge_api_hostname=api.cartridge.dev" \
             -e "happyview_image=ghcr.io/gamesgamesgamesgamesgames/happyview" \
-            -e "happyview_image_tag=${{ github.event.client_payload.happyview_tag || '2.17.5' }}" \
+            -e @vars/happyview-image.yml \
+            ${HAPPYVIEW_IMAGE_TAG:+-e "happyview_image_tag=$HAPPYVIEW_IMAGE_TAG"} \
             -e "happyview_allow_private_hosts=10.0.0.3:7700,clickhouse:8123" \
             -e "happyview_data_dir=/opt/happyview" \
             -e "postgres_db=happyview" \

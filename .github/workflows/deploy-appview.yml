@@ -57,6 +57,7 @@ jobs:
           DOCS_CLIENT_KEY: ${{ secrets.DOCS_CLIENT_KEY }}
           HAPPYVIEW_IMAGE_TAG: ${{ github.event.client_payload.image_tag }}
         run: |
+          [[ -z "$HAPPYVIEW_IMAGE_TAG" || "$HAPPYVIEW_IMAGE_TAG" =~ ^[0-9A-Za-z._-]+$ ]] || { echo "::error::The dispatched HappyView tag isn't a valid image tag"; exit 1; }
           ansible-playbook playbooks/appview-deploy.yml \
             -e "happyview_hostname=gamesgamesgamesgames.games" \
             -e "cartridge_api_hostname=api.cartridge.dev" \
